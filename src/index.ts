@@ -21,6 +21,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { verifyAAuthToken, AAuthError } from "./auth/aauth.js";
 import { patAttribution, PATNotConfiguredError } from "./auth/pat-loader.js";
+import { checkAgentGrant, AgentGrantError } from "./auth/agent-grant.js";
 import {
   listIssues,
   listIssuesInput,
@@ -154,14 +155,40 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     };
   }
 
-  // 3. Run tool, recording attribution + result.
   const { owner, repo } = parsed.data as { owner: string; repo: string };
+
+  // 3. Check AgentGrant — does this agent have rights to act on this repo?
+  let grant;
+  try {
+    grant = await checkAgentGrant({
+      sub: agent.sub,
+      iss: agent.iss,
+      tool: name,
+      owner,
+      repo,
+    });
+  } catch (err) {
+    const e = err as AgentGrantError;
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: `AgentGrant denied [${e.code}]: ${e.message}`,
+        },
+      ],
+    };
+  }
+
+  // 4. Run tool, recording attribution + result.
   const startedAt = new Date().toISOString();
   try {
     const result = await (tool.fn as (a: unknown) => Promise<unknown>)(parsed.data);
     await recordObservation({
       tool: name,
       agent_sub: agent.sub,
+      grant_id: grant.grant_id,
+      capability_op: grant.capability_op,
       pat_attribution: patAttribution(owner, repo),
       owner,
       repo,
@@ -180,6 +207,8 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     await recordObservation({
       tool: name,
       agent_sub: agent.sub,
+      grant_id: grant.grant_id,
+      capability_op: grant.capability_op,
       pat_attribution: patAttribution(owner, repo),
       owner,
       repo,

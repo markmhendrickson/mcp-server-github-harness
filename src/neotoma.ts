@@ -14,6 +14,8 @@ const NEOTOMA_BEARER = process.env.NEOTOMA_BEARER_TOKEN;
 export interface ObservationInput {
   tool: string;
   agent_sub: string;
+  grant_id: string;
+  capability_op: string;
   pat_attribution: string;
   owner: string;
   repo: string;
@@ -35,6 +37,8 @@ export async function recordObservation(o: ObservationInput): Promise<void> {
         entity_type: "github_harness_call",
         tool: o.tool,
         agent_sub: o.agent_sub,
+        grant_id: o.grant_id,
+        capability_op: o.capability_op,
         pat_attribution: o.pat_attribution,
         owner: o.owner,
         repo: o.repo,
