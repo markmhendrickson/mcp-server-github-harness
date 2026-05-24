@@ -29,6 +29,7 @@ describe("checkAgentGrant", () => {
   beforeEach(() => {
     _resetGrantCache();
     process.env.NEOTOMA_BEARER_TOKEN = "test-bearer";
+    delete process.env.HARNESS_GRANTS_JSON;
   });
 
   afterEach(() => {
@@ -38,6 +39,7 @@ describe("checkAgentGrant", () => {
     } else {
       delete process.env.NEOTOMA_BEARER_TOKEN;
     }
+    delete process.env.HARNESS_GRANTS_JSON;
   });
 
   function mockGrants(entities: unknown[]): void {
@@ -273,6 +275,151 @@ describe("checkAgentGrant", () => {
         repo: "neotoma",
       })
     ).rejects.toThrow(/NEOTOMA_BEARER_TOKEN/);
+  });
+
+  it("uses HARNESS_GRANTS_JSON when set, skipping Neotoma", async () => {
+    process.env.HARNESS_GRANTS_JSON = JSON.stringify([
+      {
+        match_sub: "gryllus@ateles-swarm",
+        match_iss: "https://markmhendrickson.com",
+        status: "active",
+        capabilities: [
+          {
+            op: "github_harness:write",
+            repos: ["markmhendrickson/neotoma"],
+          },
+        ],
+      },
+    ]);
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await checkAgentGrant({
+      sub: "gryllus@ateles-swarm",
+      iss: "https://markmhendrickson.com",
+      tool: "create_pr",
+      owner: "markmhendrickson",
+      repo: "neotoma",
+    });
+
+    expect(result.grant_id).toMatch(/^env:/);
+    expect(result.capability_op).toBe("github_harness:write");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("env fallback rejects unknown subs", async () => {
+    process.env.HARNESS_GRANTS_JSON = JSON.stringify([
+      {
+        match_sub: "gryllus@ateles-swarm",
+        match_iss: "https://markmhendrickson.com",
+        status: "active",
+        capabilities: [{ op: "github_harness:write", repos: ["*"] }],
+      },
+    ]);
+
+    await expect(
+      checkAgentGrant({
+        sub: "intruder@ateles-swarm",
+        iss: "https://markmhendrickson.com",
+        tool: "create_pr",
+        owner: "markmhendrickson",
+        repo: "neotoma",
+      })
+    ).rejects.toMatchObject({ code: "no_grant" });
+  });
+
+  it("env fallback respects status: revoked", async () => {
+    process.env.HARNESS_GRANTS_JSON = JSON.stringify([
+      {
+        match_sub: "gryllus@ateles-swarm",
+        match_iss: "https://markmhendrickson.com",
+        status: "revoked",
+        capabilities: [{ op: "github_harness:write", repos: ["*"] }],
+      },
+    ]);
+
+    await expect(
+      checkAgentGrant({
+        sub: "gryllus@ateles-swarm",
+        iss: "https://markmhendrickson.com",
+        tool: "create_pr",
+        owner: "markmhendrickson",
+        repo: "neotoma",
+      })
+    ).rejects.toMatchObject({ code: "no_grant" });
+  });
+
+  it("env fallback enforces repo scope", async () => {
+    process.env.HARNESS_GRANTS_JSON = JSON.stringify([
+      {
+        match_sub: "gryllus@ateles-swarm",
+        match_iss: "https://markmhendrickson.com",
+        status: "active",
+        capabilities: [
+          { op: "github_harness:write", repos: ["markmhendrickson/ateles"] },
+        ],
+      },
+    ]);
+
+    await expect(
+      checkAgentGrant({
+        sub: "gryllus@ateles-swarm",
+        iss: "https://markmhendrickson.com",
+        tool: "create_pr",
+        owner: "markmhendrickson",
+        repo: "neotoma",
+      })
+    ).rejects.toMatchObject({ code: "wrong_capability" });
+  });
+
+  it("falls through to Neotoma when HARNESS_GRANTS_JSON is empty string", async () => {
+    process.env.HARNESS_GRANTS_JSON = "";
+    mockGrants([
+      {
+        entity_id: "ent_neo",
+        snapshot: {
+          match_sub: "gryllus@ateles-swarm",
+          match_iss: "https://markmhendrickson.com",
+          status: "active",
+          capabilities: [{ op: "github_harness:write", repos: ["*"] }],
+        },
+      },
+    ]);
+
+    const result = await checkAgentGrant({
+      sub: "gryllus@ateles-swarm",
+      iss: "https://markmhendrickson.com",
+      tool: "create_pr",
+      owner: "x",
+      repo: "y",
+    });
+
+    expect(result.grant_id).toBe("ent_neo");
+  });
+
+  it("malformed HARNESS_GRANTS_JSON falls through to Neotoma", async () => {
+    process.env.HARNESS_GRANTS_JSON = "not-valid-json";
+    mockGrants([
+      {
+        entity_id: "ent_neo",
+        snapshot: {
+          match_sub: "gryllus@ateles-swarm",
+          match_iss: "https://markmhendrickson.com",
+          status: "active",
+          capabilities: [{ op: "github_harness:write", repos: ["*"] }],
+        },
+      },
+    ]);
+
+    const result = await checkAgentGrant({
+      sub: "gryllus@ateles-swarm",
+      iss: "https://markmhendrickson.com",
+      tool: "create_pr",
+      owner: "x",
+      repo: "y",
+    });
+
+    expect(result.grant_id).toBe("ent_neo");
   });
 
   it("caches grants within TTL window", async () => {

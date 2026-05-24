@@ -67,11 +67,68 @@ export function toolAction(tool: string): "read" | "write" {
   return readOnly.has(tool) ? "read" : "write";
 }
 
+/**
+ * Env-var fallback: HARNESS_GRANTS_JSON.
+ *
+ * Used until neotoma#932 lands and the agent_grant schema can store
+ * github_harness ops with repo scopes. Format:
+ *
+ *   HARNESS_GRANTS_JSON='[
+ *     {
+ *       "match_sub": "gryllus@ateles-swarm",
+ *       "match_iss": "https://markmhendrickson.com",
+ *       "status": "active",
+ *       "capabilities": [
+ *         {"op": "github_harness:write", "repos": ["markmhendrickson/neotoma"]}
+ *       ]
+ *     }
+ *   ]'
+ *
+ * When set, this list is the source of truth and Neotoma is not consulted.
+ */
+function envFallbackGrants(): AgentGrant[] | null {
+  const raw = process.env.HARNESS_GRANTS_JSON;
+  if (!raw || raw.trim().length === 0) return null;
+  try {
+    const parsed = JSON.parse(raw) as Array<{
+      match_sub: string;
+      match_iss: string;
+      status?: string;
+      capabilities?: Capability[];
+    }>;
+    return parsed
+      .filter((g) => (g.status ?? "active") === "active")
+      .map((g, i) => ({
+        entity_id: `env:harness-grant-${i}`,
+        match_sub: g.match_sub,
+        match_iss: g.match_iss,
+        status: g.status ?? "active",
+        capabilities: g.capabilities ?? [],
+      }));
+  } catch (err) {
+    process.stderr.write(
+      `[agent-grant] HARNESS_GRANTS_JSON parse failed: ${(err as Error).message}\n`
+    );
+    return null;
+  }
+}
+
 async function fetchGrants(sub: string, iss: string): Promise<AgentGrant[]> {
   const cacheKey = `${sub}|${iss}`;
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.fetched_at < CACHE_TTL_MS) {
     return cached.grants;
+  }
+
+  // Env-var allowlist takes precedence when set. Unblocks swarm before
+  // neotoma#932 lands. When unset, fall through to Neotoma lookup.
+  const envGrants = envFallbackGrants();
+  if (envGrants !== null) {
+    const matched = envGrants.filter(
+      (g) => g.match_sub === sub && g.match_iss === iss
+    );
+    cache.set(cacheKey, { grants: matched, fetched_at: Date.now() });
+    return matched;
   }
 
   const bearer = neotomaBearer();

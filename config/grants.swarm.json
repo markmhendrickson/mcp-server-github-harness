@@ -1,0 +1,41 @@
+{
+  "_comment": "AgentGrants for ateles-swarm T4 agents (Gryllus, Vanellus). When neotoma#932 lands, this file becomes the input to `neotoma agents grants import --owner-user-id <id>` and the env-var fallback (HARNESS_GRANTS_JSON) is removed. Until then, render this file into HARNESS_GRANTS_JSON via render-grants.sh.",
+  "agents": {
+    "gryllus@ateles-swarm": {
+      "match": {
+        "sub": "gryllus@ateles-swarm",
+        "iss": "https://markmhendrickson.com"
+      },
+      "label": "Gryllus issue worker — fixes issues + opens PRs across swarm repos",
+      "status": "active",
+      "capabilities": [
+        {
+          "op": "github_harness:write",
+          "repos": [
+            "markmhendrickson/ateles",
+            "markmhendrickson/neotoma",
+            "markmhendrickson/mcp-server-github-harness"
+          ]
+        }
+      ]
+    },
+    "vanellus@ateles-swarm": {
+      "match": {
+        "sub": "vanellus@ateles-swarm",
+        "iss": "https://markmhendrickson.com"
+      },
+      "label": "Vanellus PR steward — triages and merges eligible PRs",
+      "status": "active",
+      "capabilities": [
+        {
+          "op": "github_harness:write",
+          "repos": [
+            "markmhendrickson/ateles",
+            "markmhendrickson/neotoma",
+            "markmhendrickson/mcp-server-github-harness"
+          ]
+        }
+      ]
+    }
+  }
+}

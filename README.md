@@ -50,8 +50,9 @@ Copy `.env.example` → `.env`. Key vars:
 | `AATELES_JWKS_URI` | Where to fetch agent public keys |
 | `AATELES_EXPECTED_ISS` | Expected `iss` claim on agent tokens |
 | `AATELES_ALLOWED_SUBS` | Comma-separated allowlist of subs |
-| `NEOTOMA_API_URL` | For observation recording |
+| `NEOTOMA_API_URL` | For observation recording + AgentGrant lookups |
 | `NEOTOMA_BEARER_TOKEN` | Auth for Neotoma |
+| `HARNESS_GRANTS_JSON` | Optional env-var allowlist (used until [neotoma#932](https://github.com/markmhendrickson/neotoma/issues/932) lands; bypasses Neotoma when set) |
 
 Run under 1Password for production:
 
