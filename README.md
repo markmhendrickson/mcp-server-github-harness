@@ -84,9 +84,27 @@ GitHub (PR created by neotoma-agent user)
 ```bash
 npm install
 npm run dev    # tsx hot-reload
-npm test
+npm test       # unit tests
 npm run build
 ```
+
+### Integration tests
+
+Integration tests exercise the real GitHub API against a sandbox repo. They're skipped unless three env vars are set:
+
+```bash
+HARNESS_INTEGRATION_OWNER=markmhendrickson \
+HARNESS_INTEGRATION_REPO=harness-sandbox \
+HARNESS_INTEGRATION_PAT=<pat-with-repo-scope> \
+  npm test
+```
+
+The sandbox repo needs:
+- At least a `main` branch with one commit (so branches can fork from it)
+- A `test` label (created on demand)
+- No branch protection on `main` (the PR is opened draft and closed in cleanup, never merged)
+
+Each run uses a unique `harness-it-<timestamp>` tag for its artifacts and cleans up on completion. Failed runs leave a closed-issue + branch behind; run cleanup with `gh` if needed.
 
 ## Deployment
 
